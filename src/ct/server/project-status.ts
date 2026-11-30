@@ -14,6 +14,9 @@
 
 let projectExpired = false;
 let lastProbeAt = 0;
+// The last probe's full answer, for `getProjectStatus()`. `projectExpired`
+// stays the banner's flag; this adds the cases the banner deliberately ignores.
+let lastStatus: ProjectStatus = 'unknown';
 const PROBE_TTL_MS = 60_000;
 const PROBE_TIMEOUT_MS = 8_000;
 
@@ -50,6 +53,15 @@ export function isProjectExpiredError(err: unknown): boolean {
   return text.includes('has expired') && (text.includes('trial') || text.includes('project'));
 }
 
+/**
+ * What the commercetools token endpoint last said about this demo's project:
+ *   active   — it issued a token
+ *   expired  — "The trial of project '…' has expired"
+ *   rejected — it refused the app's credentials (revoked or wrong client)
+ *   unknown  — no CTP_* credentials, a timeout, a 5xx, or not probed yet
+ */
+export type ProjectStatus = 'active' | 'expired' | 'rejected' | 'unknown';
+
 /** Fast, no-network: whether the project is currently believed to be expired. */
 export function isProjectExpired(): boolean {
   return projectExpired;
@@ -83,7 +95,25 @@ export async function checkProjectActive(): Promise<boolean> {
   const now = Date.now();
   if (now - lastProbeAt < PROBE_TTL_MS) return !projectExpired;
   lastProbeAt = now;
+  await probeProject();
+  return !projectExpired;
+}
 
+/**
+ * The project's status for a health check — what demo-tracker's heartbeat reads
+ * through `GET /api/gate?health=1`. Shares `checkProjectActive()`'s probe and its
+ * once-a-minute throttle, so a heartbeat costs at most one token request a minute.
+ */
+export async function getProjectStatus(): Promise<ProjectStatus> {
+  const now = Date.now();
+  if (now - lastProbeAt >= PROBE_TTL_MS) {
+    lastProbeAt = now;
+    await probeProject();
+  }
+  return projectExpired ? 'expired' : lastStatus;
+}
+
+async function probeProject(): Promise<void> {
   const authUrl = process.env.CTP_AUTH_URL;
   const projectKey = process.env.CTP_PROJECT_KEY;
   const clientId = process.env.CTP_CLIENT_ID;
@@ -91,7 +121,10 @@ export async function checkProjectActive(): Promise<boolean> {
   const scopes = process.env.CTP_SCOPES ?? (projectKey ? `manage_project:${projectKey}` : '');
   // The app's CT client already throws on missing creds at module load; bail
   // quietly here rather than duplicate that failure.
-  if (!authUrl || !clientId || !clientSecret) return !projectExpired;
+  if (!authUrl || !clientId || !clientSecret) {
+    lastStatus = 'unknown';
+    return;
+  }
 
   try {
     const res = await fetch(`${authUrl}/oauth/token`, {
@@ -106,18 +139,28 @@ export async function checkProjectActive(): Promise<boolean> {
     });
     if (res.ok) {
       projectExpired = false;
-      return true;
+      lastStatus = 'active';
+      return;
     }
-    const data = await res.json().catch(() => ({}));
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (isProjectExpiredError(data)) {
       projectExpired = true;
-      return false;
+      lastStatus = 'expired';
+      return;
     }
-    // Some other auth failure (bad scope, revoked client, transient 5xx). Don't
-    // flip the expiry flag — the real call site will surface that error.
-    return !projectExpired;
+    // Some other auth failure. A refused client is worth reporting; a bad scope
+    // or a transient 5xx is not a verdict. Neither flips the banner's flag — the
+    // real call site will surface that error.
+    lastStatus = res.status === 401 || data.error === 'invalid_client' ? 'rejected' : 'unknown';
   } catch {
-    // Network error / timeout — leave the flag as-is.
-    return !projectExpired;
+    // Network error / timeout — no verdict.
+    lastStatus = 'unknown';
   }
+}
+
+/** Test hook: forget the cached probe. */
+export function resetProjectStatusCache(): void {
+  projectExpired = false;
+  lastProbeAt = 0;
+  lastStatus = 'unknown';
 }
