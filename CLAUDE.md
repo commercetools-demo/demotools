@@ -233,6 +233,11 @@ every demo. All read the standard `CTP_*` env vars; nothing is app-coupled.
   // …later: {isProjectExpired() && <ProjectExpiredBanner />}
   // and in CT catch sites: markProjectExpiredFromError(e)
   ```
+  The same probe answers demo-tracker's heartbeat: `GET /api/gate?health=1`
+  adds `ct: "active" | "expired" | "rejected" | "unknown"` (`getProjectStatus()`,
+  sharing the once-a-minute throttle). It needs no route change — any app-gated
+  demo on ≥ 6.6.0 serves it. Without `?health=1` the gate check never calls
+  commercetools, so the /gate self-heal stays instant.
 - **Product-Search-disabled** (`/ct/server` + `/ct`): the detection needs the
   app's own CT client, so bind it once with a probe closure and re-export:
   ```ts

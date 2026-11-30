@@ -8,6 +8,9 @@ export {
   isProjectExpired,
   markProjectExpiredFromError,
   checkProjectActive,
+  getProjectStatus,
+  resetProjectStatusCache,
+  type ProjectStatus,
 } from './project-status.js';
 
 export {

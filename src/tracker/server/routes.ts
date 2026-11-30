@@ -20,6 +20,7 @@
 
 import { GATE_COOKIE, JWT_RE, TRACKER_BASE_PATH, TRACKER_COOKIE, gateSlug, isGateEnabled, trackerOrigin } from '../config.js';
 import { gateConsent, isGateOpen } from './gate.js';
+import { getProjectStatus } from '../../ct/server/project-status.js';
 
 // Handlers take the global `Request`, NOT a structural subset of it.
 //
@@ -451,15 +452,25 @@ export function createGateRoute(opts: GateRouteOptions): {
   // admin here. A demo on an older demotools answers `{ authed }` only, and the
   // tracker falls back to a plain link rather than redirecting an admin to a URL
   // that would render raw JSON at them. Don't drop the flag.
+  //
+  // `?health=1` adds `ct`: whether this demo's commercetools project still
+  // issues tokens (`active` / `expired` / `rejected` / `unknown`). demo-tracker's
+  // heartbeat reads it to report an expired trial, which nothing outside the demo
+  // can see: a suspended project answers an unauthenticated request exactly like
+  // a live one. Public on purpose — it says whether the backend works, nothing
+  // more. Only on request, so the self-heal check never waits on commercetools.
   async function GET(req: Request): Promise<Response> {
-    const token = new URL(req.url).searchParams.get('t');
+    const params = new URL(req.url).searchParams;
+    const token = params.get('t');
     if (token) return redeemGrant(req, token);
 
     // Verified, not merely present: this answer is what /gate's self-heal uses
     // to decide it can send the visitor to the storefront. Saying yes on an
     // unverifiable cookie would bounce them straight back here.
     const authed = await isGateOpen(parseCookies(req.headers.get('cookie'))[GATE_COOKIE]);
-    return new Response(JSON.stringify({ authed, grant: true }), {
+    const body: { authed: boolean; grant: true; ct?: string } = { authed, grant: true };
+    if (params.get('health') === '1') body.ct = await getProjectStatus();
+    return new Response(JSON.stringify(body), {
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     });
   }
