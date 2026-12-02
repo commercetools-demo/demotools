@@ -1,7 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { TRACE_COOKIE, TRACE_LIMIT, type CtApiCall } from './model.js';
+import {
+  TRACE_COOKIE,
+  TRACE_COOKIE_MAX_AGE_S,
+  TRACE_LIMIT,
+  tracePollDelay,
+  type CtApiCall,
+} from './model.js';
 
 /**
  * Browser state for the commercetools API panel: whether this browser is
@@ -9,14 +15,12 @@ import { TRACE_COOKIE, TRACE_LIMIT, type CtApiCall } from './model.js';
  * and the calls polled from `/api/ct-trace`.
  *
  * Recording and the open panel are separate on purpose: closing the panel keeps
- * recording, the tab's badge keeps counting, and reopening shows what happened
- * meanwhile — the way a network log is read after the click, not before.
+ * recording, and reopening shows what happened meanwhile — the way a network log
+ * is read after the click, not before. One press of Record lasts 30 minutes.
  */
 
 const OPEN_KEY = 'ct-api-panel-open';
 const WIDTH_KEY = 'ct-api-panel-width';
-const OPEN_POLL_MS = 1500;
-const CLOSED_POLL_MS = 5000;
 export const MIN_WIDTH = 360;
 export const DEFAULT_WIDTH = 560;
 
@@ -43,7 +47,7 @@ function readCookie(): string | null {
 function writeCookie(value: string | null) {
   const secure = location.protocol === 'https:' ? '; Secure' : '';
   document.cookie = value
-    ? `${TRACE_COOKIE}=${value}; Path=/; Max-Age=86400; SameSite=Lax${secure}`
+    ? `${TRACE_COOKIE}=${value}; Path=/; Max-Age=${TRACE_COOKIE_MAX_AGE_S}; SameSite=Lax${secure}`
     : `${TRACE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
   emit();
 }
@@ -80,13 +84,21 @@ export function useCtApiTrace(endpoint = '/api/ct-trace') {
   const lastId = useRef<string | undefined>(undefined);
   const inFlight = useRef(false);
 
+  const failures = useRef(0);
+
   const poll = useCallback(async () => {
     if (inFlight.current || document.visibilityState === 'hidden') return;
+    // The cookie expires on its own; nothing announces it, so look before asking.
+    if (!readCookie()) {
+      emit();
+      return;
+    }
     inFlight.current = true;
     try {
       const qs = lastId.current ? `?after=${encodeURIComponent(lastId.current)}` : '';
       const res = await fetch(`${endpoint}${qs}`, { cache: 'no-store' });
       if (!res.ok) {
+        failures.current += 1;
         setError(
           res.status === 401
             ? 'Pass the demo gate to record calls.'
@@ -95,6 +107,7 @@ export function useCtApiTrace(endpoint = '/api/ct-trace') {
         return;
       }
       const { calls: fresh } = (await res.json()) as { calls: CtApiCall[] };
+      failures.current = 0;
       setError(null);
       if (!fresh.length) return;
       lastId.current = fresh[fresh.length - 1].id;
@@ -105,22 +118,41 @@ export function useCtApiTrace(endpoint = '/api/ct-trace') {
           .slice(-TRACE_LIMIT);
       });
     } catch {
-      // offline or navigating away; the next tick retries
+      // Offline, or the tab is navigating away. The next poll waits longer.
+      failures.current += 1;
     } finally {
       inFlight.current = false;
     }
   }, [endpoint]);
 
+  // The open panel polls on a timer that backs off while the feed fails. The
+  // closed panel polls only when the page loads, comes back into view or comes
+  // back online; opening it catches up on everything recorded meanwhile.
   useEffect(() => {
     if (!recording) return;
-    const first = setTimeout(poll, 0);
-    const timer = setInterval(poll, open ? OPEN_POLL_MS : CLOSED_POLL_MS);
-    const onVisible = () => document.visibilityState === 'visible' && poll();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    const tick = async () => {
+      await poll();
+      if (cancelled || !open) return;
+      clearTimeout(timer);
+      timer = setTimeout(tick, tracePollDelay(failures.current));
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void tick();
+    };
+    const onOnline = () => {
+      failures.current = 0;
+      void tick();
+    };
+    timer = setTimeout(tick, 0);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
     return () => {
-      clearTimeout(first);
-      clearInterval(timer);
+      cancelled = true;
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
     };
   }, [recording, open, poll]);
 

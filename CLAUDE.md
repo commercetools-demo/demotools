@@ -283,6 +283,11 @@ import { CtApiPanel } from '@ct-demos/demotools/ct';
 - **Storage:** Netlify Blobs on a deployed site (needs `@netlify/blobs`, an optional
   peer), memory locally. Memory is not enough on Netlify — one page's parallel
   requests and the panel's poll land on different function instances.
+- **Polling:** one press of Record lasts 30 minutes (the cookie's `Max-Age`). The
+  open panel polls every 1.5s and doubles the wait after each failed poll, up to
+  30s; coming back online resets it. The closed panel polls only on page load,
+  when the tab comes back into view and on reconnect, so a recording browser
+  with the panel shut makes no background requests.
 - **Switch off** with `NEXT_PUBLIC_CT_API_PANEL=false`.
 - Tailwind: the panel's classes live in `dist/ct/`, covered by the same
   content path as the rest of the package.
