@@ -9,6 +9,24 @@
 /** The cookie that switches recording on for one browser. Its value is the trace id. */
 export const TRACE_COOKIE = 'ct-api-trace';
 
+/** How long one press of Record lasts, in seconds. The cookie expires and recording stops. */
+export const TRACE_COOKIE_MAX_AGE_S = 30 * 60;
+
+/** How often the open panel polls the feed while it answers, in milliseconds. */
+export const TRACE_POLL_MS = 1500;
+
+/** The longest wait between polls after repeated failures, in milliseconds. */
+export const TRACE_POLL_MAX_MS = 30_000;
+
+/**
+ * The wait before the next poll: `TRACE_POLL_MS` while the feed answers,
+ * doubling with each consecutive failure up to `TRACE_POLL_MAX_MS`.
+ */
+export function tracePollDelay(failures: number): number {
+  const n = Math.max(0, Math.floor(failures));
+  return Math.min(TRACE_POLL_MAX_MS, TRACE_POLL_MS * 2 ** Math.min(n, 16));
+}
+
 /** How many calls a trace keeps; older ones fall off the end. */
 export const TRACE_LIMIT = 300;
 

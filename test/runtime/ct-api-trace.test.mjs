@@ -61,3 +61,15 @@ test('feed route answers an empty list when no cookie is present', async () => {
 test('toCurl leaves the token as a variable', () => {
   assert.match(m.toCurl({ method: 'GET', url: 'https://x/y' }), /\$CTP_TOKEN/);
 });
+
+test('tracePollDelay doubles per failure and caps at the maximum', () => {
+  assert.equal(m.tracePollDelay(0), m.TRACE_POLL_MS);
+  assert.equal(m.tracePollDelay(1), m.TRACE_POLL_MS * 2);
+  assert.equal(m.tracePollDelay(3), m.TRACE_POLL_MS * 8);
+  assert.equal(m.tracePollDelay(50), m.TRACE_POLL_MAX_MS);
+  assert.equal(m.tracePollDelay(-1), m.TRACE_POLL_MS);
+});
+
+test('one press of Record lasts 30 minutes', () => {
+  assert.equal(m.TRACE_COOKIE_MAX_AGE_S, 1800);
+});
