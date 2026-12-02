@@ -249,6 +249,47 @@ every demo. All read the standard `CTP_*` env vars; nothing is app-coupled.
   // layout: {!(await checkProductSearchEnabled()) && <ProductSearchDisabledBanner />}
   ```
 
+## commercetools API panel (`/ct`, `/ct/server`)
+
+A docked sidebar that lists every call the storefront's **server** makes to
+commercetools, like a browser Network tab: method, name, status, time, size; a
+detail view with Headers / Payload / Response (GraphQL split into query and
+variables), a "Copy as cURL" that leaves the token as `$CTP_TOKEN`, and a
+filter. Recording is per browser: the `ct-api-trace` cookie switches it on, so
+an unrecorded visitor costs one cookie read. Secrets (password, token, secret,
+cvc fields) are masked before storage.
+
+Three pieces to wire:
+
+```ts
+// lib/ct/client.ts — outermost middleware, so it sees the SDK's request and the post-retry response
+import { ctTraceMiddleware } from '@ct-demos/demotools/ct/server';
+new ClientBuilder()./* … */.withMiddleware(ctTraceMiddleware(projectKey, apiUrl))
+
+// app/api/ct-trace/route.ts — the feed. Wrap with withGate: app/api/** sits outside the gated layout.
+import { createCtTraceRoute } from '@ct-demos/demotools/ct/server';
+export const dynamic = 'force-dynamic';
+const route = createCtTraceRoute();
+export const GET = withGate(route.GET);
+export const DELETE = withGate(route.DELETE);
+
+// app/layout.tsx — desktop only; set --ct-api-accent on a wrapper to match the brand
+import { CtApiPanel } from '@ct-demos/demotools/ct';
+{process.env.NEXT_PUBLIC_CT_API_PANEL !== 'false' && <CtApiPanel />}
+```
+
+- **Calls the SDK never sees** (the Checkout Sessions host) are recorded by hand:
+  `currentTraceId()` before the fetch, `recordCtCall({ …, service: 'sessions' })` after.
+- **Storage:** Netlify Blobs on a deployed site (needs `@netlify/blobs`, an optional
+  peer), memory locally. Memory is not enough on Netlify — one page's parallel
+  requests and the panel's poll land on different function instances.
+- **Switch off** with `NEXT_PUBLIC_CT_API_PANEL=false`.
+- Tailwind: the panel's classes live in `dist/ct/`, covered by the same
+  content path as the rest of the package.
+- Needs `next` (dynamic `next/headers`, `next/server`) in the consumer; the
+  library does not declare it.
+- Covered by `test/runtime/ct-api-trace.test.mjs`.
+
 ## Demo-tracker & gate
 
 The [demo-tracker](https://github.com/commercetools-demo/demo-tracker) is an
