@@ -18,3 +18,14 @@ export {
   createProductSearchStatus,
   type ProductSearchStatus,
 } from './product-search.js';
+
+export {
+  ctTraceMiddleware,
+  createCtTraceRoute,
+  currentTraceId,
+  recordCtCall,
+  traceStore,
+  ctApiPanelEnabled,
+  type RecordInput,
+} from './api-trace.js';
+export * as ctApiTraceModel from '../api-trace/model.js';

@@ -15,8 +15,8 @@ The package exports these subpaths:
 | `@ct-demos/demotools/chat/tools`           | Built-in commerce tools + `buildRelevanceQuery` |
 | `@ct-demos/demotools/tracker`              | `track`/`trackBeacon`, `TrackEvent`, `DemoGate`, `TrackerScripts` |
 | `@ct-demos/demotools/tracker/server`       | Gate helpers, `createTrackerProxyRoute`, `createGateRoute` |
-| `@ct-demos/demotools/ct`                   | `ProjectExpiredBanner`, `ProductSearchDisabledBanner`, image config |
-| `@ct-demos/demotools/ct/server`            | `getSessionSecret`, project-status + product-search resilience |
+| `@ct-demos/demotools/ct`                   | `ProjectExpiredBanner`, `ProductSearchDisabledBanner`, `CtApiPanel`, image config |
+| `@ct-demos/demotools/ct/server`            | `getSessionSecret`, project-status + product-search resilience, `ctTraceMiddleware`, `createCtTraceRoute` |
 
 The `chat/server`, `chat/tools`, `tracker/server` and `ct/server` entrypoints are
 server-only — keep them out of `'use client'` files (they bundle the LLM driver,

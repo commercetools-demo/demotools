@@ -11,3 +11,16 @@ export {
   appendRenditionSuffix,
   type RenditionSize,
 } from './image-config.js';
+
+// The commercetools API panel — a Network-tab-style sidebar of the calls the
+// storefront's server makes to commercetools. Recorder + feed route are in
+// `@ct-demos/demotools/ct/server`.
+export { default as CtApiPanel } from './api-trace/CtApiPanel.js';
+export { useCtApiTrace } from './api-trace/useCtApiTrace.js';
+export {
+  TRACE_COOKIE,
+  toCurl,
+  redact,
+  type CtApiCall,
+  type CtService,
+} from './api-trace/model.js';
